@@ -1,14 +1,34 @@
-
-
-
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from transformers import pipeline
+from sentence_transformers import SentenceTransformer
+import chromadb
 import sqlite3
 import json
+import urllib.request
+import urllib.error
 
 app = FastAPI()
+
+# 1. Initialize RAG components
+
+# Load the embedding model
+embedding_model = SentenceTransformer(
+    "sentence-transformers/all-MiniLM-L6-v2"
+)
+
+# Connect to the existing ChromaDB database
+chroma_client = chromadb.PersistentClient(
+    path="./feedbackiq_vectors"
+)
+
+# Access the collection containing actual customer reviews
+review_collection = chroma_client.get_collection(
+    name="feedbackiq_live_reviews"
+)
+
+print("FeedbackIQ RAG components loaded successfully!")
 
 
 # 1. Create SQLite database and timestamp column
@@ -137,6 +157,9 @@ app.add_middleware(
 # 7. Define review request format
 class ReviewRequest(BaseModel):
     review: str
+    # AI Assistant request format
+class AskRequest(BaseModel):
+    question: str
 
 
 # 8. Welcome endpoint
@@ -208,3 +231,115 @@ def get_reviews():
         })
 
     return saved_reviews
+
+# 11. AI Customer Intelligence Assistant
+@app.post("/ask")
+def ask_feedbackiq(data: AskRequest):
+
+    question = data.question.strip()
+
+    if not question:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a question."
+        )
+
+    # Convert the question into an embedding
+    question_embedding = embedding_model.encode([question])
+
+    # Retrieve relevant customer reviews
+    results = review_collection.query(
+        query_embeddings=question_embedding.tolist(),
+        n_results=3
+    )
+
+    # Filter reviews using similarity threshold
+    similarity_threshold = 0.35
+    sources = []
+
+    for review_id, review, distance in zip(
+        results["ids"][0],
+        results["documents"][0],
+        results["distances"][0]
+    ):
+        similarity = 1 - distance
+
+        if similarity >= similarity_threshold:
+            sqlite_id = review_id.replace("sqlite_review_", "")
+
+            sources.append({
+                "review_id": int(sqlite_id),
+                "review": review,
+                "similarity": round(similarity, 3)
+            })
+
+    # Stop if no relevant reviews were found
+    if not sources:
+        return {
+            "answer": "I couldn't find sufficiently relevant customer reviews to answer this question.",
+            "sources": []
+        }
+
+    # Prepare retrieved review context
+    context = "\n".join(
+        f"Review #{source['review_id']}: {source['review']}"
+        for source in sources
+    )
+
+    prompt = f"""
+You are FeedbackIQ, a customer intelligence assistant.
+
+Answer the business owner's question using ONLY the
+customer reviews provided below.
+
+Do not invent facts or customer opinions.
+If evidence is insufficient, clearly say so.
+Mention relevant review IDs in your answer.
+Do not confuse general service satisfaction with delivery satisfaction.
+
+Customer Reviews:
+{context}
+
+Business Question:
+{question}
+"""
+
+    # Send retrieved context to local Llama model
+    payload = {
+        "model": "llama3.2:1b",
+        "messages": [
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ],
+        "stream": False
+    }
+
+    request = urllib.request.Request(
+        "http://localhost:11434/api/chat",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"}
+    )
+
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=180
+        ) as response:
+            result = json.loads(
+                response.read().decode("utf-8")
+            )
+
+        answer = result["message"]["content"]
+
+    except urllib.error.URLError:
+        raise HTTPException(
+            status_code=503,
+            detail="Local Llama model is unavailable. Please check Ollama."
+        )
+
+    return {
+        "answer": answer,
+        "sources": sources
+    }

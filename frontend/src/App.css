@@ -41,3 +41,72 @@
   border-radius: 12px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
 }
+
+/* AI Customer Intelligence Assistant */
+
+.ai-assistant {
+  margin: 30px 0;
+  padding: 25px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.ai-assistant h2 {
+  color: #1e293b;
+  margin-bottom: 10px;
+}
+
+.ai-assistant textarea {
+  width: 100%;
+  padding: 12px;
+  margin: 15px 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 15px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.ai-assistant button {
+  padding: 11px 22px;
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.ai-assistant button:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+}
+
+.ai-answer {
+  margin-top: 25px;
+  padding: 20px;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+}
+
+.source-card {
+  margin-top: 12px;
+  padding: 15px;
+  background: #f1f5f9;
+  border-left: 4px solid #2563eb;
+  border-radius: 6px;
+}
+
+.source-card p {
+  margin: 8px 0;
+}
+
+.source-card small {
+  color: #64748b;
+}
+
+.ai-error {
+  color: #dc2626;
+}

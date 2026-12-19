@@ -17,6 +17,13 @@ function App() {
   const [reviews, setReviews] = useState([])
   const [error, setError] = useState('')
 
+  // AI Assistant states
+  const [question, setQuestion] = useState('')
+  const [answer, setAnswer] = useState('')
+  const [sources, setSources] = useState([])
+  const [asking, setAsking] = useState(false)
+  const [aiError, setAiError] = useState('')
+
   // Load previously saved reviews from SQLite
   useEffect(() => {
     async function fetchReviews() {
@@ -106,6 +113,50 @@ function App() {
     }
   }
 
+  // Ask the AI Customer Intelligence Assistant
+  async function askAI(event) {
+    event.preventDefault()
+
+    if (!question.trim()) {
+      setAiError('Please enter a question.')
+      return
+    }
+
+    try {
+      setAsking(true)
+      setAiError('')
+      setAnswer('')
+      setSources([])
+
+      const response = await fetch('http://127.0.0.1:8000/ask', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          question: question.trim()
+        })
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(
+          errorData.detail || 'Unable to get an AI response.'
+        )
+      }
+
+      const data = await response.json()
+
+      setAnswer(data.answer)
+      setSources(data.sources || [])
+
+    } catch (error) {
+      setAiError(error.message || 'Could not connect to the AI Assistant.')
+    } finally {
+      setAsking(false)
+    }
+  }
+
   return (
     <div>
       <h1>FeedbackIQ</h1>
@@ -114,6 +165,66 @@ function App() {
       <ReviewInput onAddReview={addReview} />
 
       {error && <p>{error}</p>}
+
+      {/* AI Customer Intelligence Assistant */}
+      <section className="ai-assistant">
+        <h2>AI Customer Intelligence Assistant</h2>
+
+        <p>
+          Ask questions about your customer reviews and discover
+          useful business insights.
+        </p>
+
+        <form onSubmit={askAI}>
+          <textarea
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder="Example: What problems are customers facing with product quality?"
+            rows="3"
+            disabled={asking}
+          />
+
+          <button type="submit" disabled={asking}>
+            {asking ? 'Analysing reviews...' : 'Ask AI'}
+          </button>
+        </form>
+
+        {aiError && (
+          <p className="ai-error">{aiError}</p>
+        )}
+
+        {asking && (
+          <p>Searching customer reviews and generating an answer...</p>
+        )}
+
+        {answer && (
+          <div className="ai-answer">
+            <h3>AI Answer</h3>
+            <p>{answer}</p>
+
+            <h3>Supporting Customer Reviews</h3>
+
+            {sources.length > 0 ? (
+              sources.map((source) => (
+                <div
+                  className="source-card"
+                  key={source.review_id}
+                >
+                  <strong>Review #{source.review_id}</strong>
+
+                  <p>{source.review}</p>
+
+                  <small>
+                    Similarity: {source.similarity}
+                  </small>
+                </div>
+              ))
+            ) : (
+              <p>No supporting reviews found.</p>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Dashboard statistics */}
       <div className="dashboard">
@@ -194,12 +305,13 @@ function App() {
             <p>
               <strong>Review:</strong> {review.review}
             </p>
+
             <p>
-  <strong>Date & Time:</strong>{' '}
-  {review.created_at
-    ? new Date(review.created_at.replace(' ', 'T') + 'Z').toLocaleString()
-    : 'Not available'}
-</p>
+              <strong>Date & Time:</strong>{' '}
+              {review.created_at
+                ? new Date(review.created_at.replace(' ', 'T') + 'Z').toLocaleString()
+                : 'Not available'}
+            </p>
 
             <p>
               <strong>Sentiment:</strong> {review.sentiment}
@@ -251,3 +363,4 @@ function App() {
 }
 
 export default App
+
