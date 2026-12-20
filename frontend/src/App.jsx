@@ -28,7 +28,7 @@ function App() {
   useEffect(() => {
     async function fetchReviews() {
       try {
-        const response = await fetch('http://127.0.0.1:8000/reviews')
+        const response = await fetch('http://127.0.0.1:8001/reviews')
 
         if (!response.ok) {
           throw new Error('Failed to load reviews')
@@ -84,7 +84,7 @@ function App() {
     try {
       setError('')
 
-      const response = await fetch('http://127.0.0.1:8000/reviews', {
+      const response = await fetch('http://127.0.0.1:8001/reviews', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -98,14 +98,20 @@ function App() {
         throw new Error('Failed to submit review')
       }
 
-      const data = await response.json()
+      await response.json()
 
-      setReviews(previousReviews => [
-        data,
-        ...previousReviews
-      ])
+const refreshedResponse = await fetch(
+  'http://127.0.0.1:8001/reviews'
+)
 
-      return true
+if (!refreshedResponse.ok) {
+  throw new Error('Could not refresh reviews')
+}
+
+const updatedReviews = await refreshedResponse.json()
+setReviews(updatedReviews)
+
+return true
 
     } catch (error) {
       setError('Could not connect to the backend. Please try again.')
@@ -128,7 +134,7 @@ function App() {
       setAnswer('')
       setSources([])
 
-      const response = await fetch('http://127.0.0.1:8000/ask', {
+      const response = await fetch('http://127.0.0.1:8001/ask', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
